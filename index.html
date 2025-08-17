@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Network Analyzer 🚀</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&display=swap" rel="stylesheet">
+    <!-- Using vis.js library for network topology visualization -->
+    <link href="https://unpkg.com/vis-network@9.1.2/styles/vis-network.min.css" rel="stylesheet" type="text/css" />
+    <script src="https://unpkg.com/vis-network@9.1.2/dist/vis-network.min.js"></script>
+    <style>
+        body {
+            font-family: 'Fira Code', monospace;
+            background-color: #111827; /* bg-gray-900 */
+            background-image: radial-gradient(circle at 1px 1px, rgba(255,255,255,0.1) 1px, transparent 0);
+            background-size: 2rem 2rem;
+            color: #d1d5db; /* text-gray-300 */
+        }
+        .card {
+            background-color: rgba(31, 41, 55, 0.5); /* bg-gray-800 with opacity */
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(75, 85, 99, 0.5); /* border-gray-600 with opacity */
+            border-radius: 12px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+            transition: all 0.3s ease;
+        }
+        .card:hover {
+            border-color: rgba(52, 211, 153, 0.7); /* emerald-400 */
+            box-shadow: 0 0 20px rgba(52, 211, 153, 0.2);
+        }
+        .btn-primary {
+            background: linear-gradient(90deg, #34d399, #2563eb);
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 15px 0 rgba(52, 211, 153, 0.4);
+        }
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px 0 rgba(52, 211, 153, 0.5);
+        }
+        .btn-secondary {
+             background: linear-gradient(90deg, #fb923c, #f97316);
+             box-shadow: 0 4px 15px 0 rgba(251, 146, 60, 0.4);
+        }
+         .btn-secondary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px 0 rgba(251, 146, 60, 0.5);
+        }
+        #mynetwork {
+            width: 100%;
+            height: 450px;
+            border: 1px solid #4b5563; /* border-gray-600 */
+            border-radius: 8px;
+            background-color: rgba(17, 24, 39, 0.8); /* bg-gray-900 with opacity */
+        }
+        .tab-button {
+            transition: all 0.3s ease;
+            border-bottom: 2px solid transparent;
+        }
+        .tab-button.active {
+            border-bottom-color: #34d399; /* emerald-400 */
+            color: #34d399;
+            font-weight: 600;
+        }
+        .error-badge { background-color: #3f1212; color: #fca5a5; border: 1px solid #b91c1c; }
+        .warning-badge { background-color: #422006; color: #fdba74; border: 1px solid #c2410c; }
+        .success-badge { background-color: #062a16; color: #6ee7b7; border: 1px solid #047857; }
+        .info-badge { background-color: #1e293b; color: #93c5fd; border: 1px solid #3b82f6; }
+        
+        /* Modal Styles */
+        .modal-overlay {
+            position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+            background-color: rgba(0, 0, 0, 0.7);
+            display: flex; align-items: center; justify-content: center;
+            z-index: 50; opacity: 0; visibility: hidden;
+            transition: opacity 0.3s ease, visibility 0.3s ease;
+        }
+        .modal-overlay.visible { opacity: 1; visibility: visible; }
+        .modal-content {
+            background-color: #1f2937; /* bg-gray-800 */
+            padding: 2rem; border-radius: 12px;
+            border: 1px solid #4b5563;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
+            width: 90%; max-width: 400px; text-align: center;
+            transform: scale(0.95);
+            transition: transform 0.3s ease;
+        }
+        .modal-overlay.visible .modal-content { transform: scale(1); }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+
+    <!-- Modal for notifications -->
+    <div id="notification-modal" class="modal-overlay">
+        <div class="modal-content">
+            <p id="modal-message" class="text-gray-300 mb-6"></p>
+            <button id="modal-close-btn" class="w-full btn-primary text-white font-bold py-2 px-4 rounded-lg">
+                Got It!
+            </button>
+        </div>
+    </div>
+
+    <div class="max-w-7xl mx-auto">
+        <header class="text-center mb-10">
+            <h1 class="text-4xl md:text-5xl font-bold text-white">
+                <span class="text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 to-blue-500">Network Analyzer</span> 🚀
+            </h1>
+            <p class="text-gray-400 mt-3">Drop your config files here and see the magic. Get topology, errors, and more.</p>
+        </header>
+
+        <main class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            <!-- Left Column: Input and Controls -->
+            <div class="lg:col-span-1 space-y-6">
+                <div class="card p-6">
+                    <h2 class="text-xl font-semibold text-emerald-400 mb-4 flex items-center gap-2">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" /></svg>
+                        1. Upload Config Files
+                    </h2>
+                    <p class="text-sm text-gray-400 mb-4">Either upload your `.dump` files, or play around with the sample data below.</p>
+                    <div id="sample-files-container" class="space-y-2 mb-4"></div>
+                    <div class="space-y-3">
+                        <button id="load-error-sample-btn" class="w-full btn-secondary text-white font-bold py-2 px-4 rounded-lg transition-transform hover:scale-105">
+                            Load Sample (With Errors)
+                        </button>
+                        <button id="load-clean-sample-btn" class="w-full btn-primary text-white font-bold py-2 px-4 rounded-lg transition-transform hover:scale-105">
+                            Load Sample (Clean)
+                        </button>
+                    </div>
+                    <div class="my-4 text-center text-gray-500 text-sm tracking-widest">-- OR --</div>
+                    <input type="file" id="file-input" multiple class="block w-full text-sm text-gray-400 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-gray-700 file:text-emerald-300 hover:file:bg-gray-600 cursor-pointer"/>
+                </div>
+
+                <div class="card p-6">
+                    <h2 class="text-xl font-semibold text-emerald-400 mb-4 flex items-center gap-2">
+                         <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M12 6V4m0 16v-2M12 12l-2 2-2-2m4 4l2-2 2 2" /></svg>
+                        2. Start Analysis
+                    </h2>
+                    <p class="text-sm text-gray-400 mb-4">Ready? Just hit this button and see a post-mortem of your network.</p>
+                    <button id="analyze-btn" class="w-full btn-primary text-white font-bold py-3 px-4 rounded-lg text-lg transition-transform hover:scale-105">
+                        Analyze Network!
+                    </button>
+                </div>
+            </div>
+
+            <!-- Right Column: Results -->
+            <div class="lg:col-span-2 card p-6">
+                <h2 class="text-2xl font-semibold text-white mb-4">Analysis Results</h2>
+                
+                <div class="border-b border-gray-700 mb-4">
+                    <nav class="flex space-x-4" aria-label="Tabs">
+                        <button class="tab-button active py-3 px-4 text-sm font-medium text-gray-400" data-tab="topology">Topology</button>
+                        <button class="tab-button py-3 px-4 text-sm font-medium text-gray-400" data-tab="validation">Validation</button>
+                        <button class="tab-button py-3 px-4 text-sm font-medium text-gray-400" data-tab="simulation">Simulation</button>
+                        <button class="tab-button py-3 px-4 text-sm font-medium text-gray-400" data-tab="devices">Devices</button>
+                    </nav>
+                </div>
+                
+                <div id="results-content">
+                    <div id="initial-message" class="text-center py-16">
+                        <p class="text-gray-500">Analysis results will appear here ✨</p>
+                    </div>
+                    <div id="loading-spinner" class="hidden text-center py-16">
+                        <div class="animate-spin rounded-full h-12 w-12 border-b-2 border-emerald-400 mx-auto"></div>
+                        <p class="mt-4 text-gray-400">Analyzing... Please wait...</p>
+                    </div>
+
+                    <div id="topology-content" class="tab-pane hidden"></div>
+                    <div id="validation-content" class="tab-pane hidden space-y-3"></div>
+                    <div id="simulation-content" class="tab-pane hidden">
+                        <h3 class="text-lg font-semibold mb-2 text-white">Path & Link Failure Simulation</h3>
+                        <p class="text-sm text-gray-400 mb-4">Visualize the path between two nodes and simulate the effect of a link failure.</p>
+                        <div class="flex flex-wrap gap-4 items-center mb-4 p-3 bg-gray-900/50 rounded-lg">
+                            <select id="source-node" class="p-2 border border-gray-600 rounded-md bg-gray-700 text-white"></select>
+                            <span class="text-gray-400">to</span>
+                            <select id="dest-node" class="p-2 border border-gray-600 rounded-md bg-gray-700 text-white"></select>
+                            <button id="find-path-btn" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 px-4 rounded-lg transition-colors">Find Path</button>
+                        </div>
+                        <div id="path-results" class="space-y-4"></div>
+                    </div>
+                    <div id="devices-content" class="tab-pane hidden space-y-4"></div>
+                </div>
+            </div>
+        </main>
+        <footer class="text-center mt-10 text-gray-600 text-sm">
+            <p>Made by ShivamTech.</p>
+        </footer>
+    </div>
+
+<script>
+// --- SAMPLE DATA ---
+const sampleConfigsWithErrors = {
+    "R1_config.dump": `hostname R1\n!\ninterface FastEthernet0/0\n ip address 10.1.1.1 255.255.255.0\n duplex auto\n speed auto\n!\ninterface FastEthernet1/0\n ip address 10.1.2.1 255.255.255.0\n mtu 1500\n duplex auto\n speed auto\n!\nrouter ospf 1\n network 10.1.1.0 0.0.0.255 area 0\n network 10.1.2.0 0.0.0.255 area 0\n!\nend`,
+    "R2_config.dump": `hostname R2\n!\ninterface FastEthernet0/0\n ip address 10.1.1.2 255.255.255.0\n duplex auto\n speed auto\n!\ninterface FastEthernet1/0\n ip address 10.1.3.1 255.255.255.0\n mtu 1400\n duplex auto\n speed auto\n!\nrouter ospf 1\n network 10.1.1.0 0.0.0.255 area 0\n network 10.1.3.0 0.0.0.255 area 0\n!\nend`,
+    "R3_config.dump": `hostname R3\n!\ninterface FastEthernet0/0\n ip address 10.1.2.2 255.255.255.0\n mtu 1500\n duplex auto\n speed auto\n!\ninterface FastEthernet1/0\n ip address 10.1.3.2 255.255.255.0\n mtu 1500\n duplex auto\n speed auto\n!\ninterface Vlan1\n ip address 10.1.2.2 255.255.255.0\n!\nrouter ospf 1\n network 10.1.2.0 0.0.0.255 area 0\n network 10.1.3.0 0.0.0.255 area 0\n!\nend`
+};
+const sampleConfigsClean = {
+    "R1_config.dump": `hostname R1\n!\ninterface FastEthernet0/0\n ip address 10.1.1.1 255.255.255.0\n mtu 1500\n!\nend`,
+    "R2_config.dump": `hostname R2\n!\ninterface FastEthernet0/0\n ip address 10.1.1.2 255.255.255.0\n mtu 1500\n!\ninterface FastEthernet0/1\n ip address 10.1.2.1 255.255.255.0\n mtu 1500\n!\nend`,
+    "R3_config.dump": `hostname R3\n!\ninterface FastEthernet0/1\n ip address 10.1.2.2 255.255.255.0\n mtu 1500\n!\ninterface FastEthernet0/2\n ip address 10.1.3.1 255.255.255.0\n mtu 1500\n!\nend`,
+    "R4_config.dump": `hostname R4\n!\ninterface FastEthernet0/2\n ip address 10.1.3.2 255.255.255.0\n mtu 1500\n!\nend`
+};
+let configFiles = {};
+
+// --- UTILITY FUNCTIONS ---
+const ipToLong = (ip) => ip.split('.').reduce((acc, octet) => (acc << 8) + parseInt(octet, 10), 0);
+const getNetworkAddress = (ip, subnetMask) => {
+    if (!ip || !subnetMask) return null;
+    try {
+        const ipLong = ipToLong(ip);
+        const maskLong = ipToLong(subnetMask);
+        const networkLong = ipLong & maskLong;
+        return [(networkLong >> 24) & 255, (networkLong >> 16) & 255, (networkLong >> 8) & 255, networkLong & 255].join('.');
+    } catch (e) { return null; }
+};
+const getCidrFromMask = (mask) => {
+    if (!mask) return 0;
+    return mask.split('.').map(octet => (parseInt(octet, 10) >>> 0).toString(2).split('1').length - 1).reduce((a, b) => a + b, 0);
+};
+
+// --- CORE LOGIC ---
+function parseConfig(text) {
+    if (!text) return null;
+    const lines = text.split('\n');
+    let device = { hostname: null, interfaces: [], ospf: { networks: [] } };
+    let currentInterface = null;
+    for (const line of lines) {
+        const trimmedLine = line.trim();
+        if (trimmedLine.startsWith('hostname')) device.hostname = trimmedLine.split(' ')[1];
+        else if (trimmedLine.startsWith('interface')) {
+            currentInterface = { name: trimmedLine.split(' ')[1], ip_address: null, subnet_mask: null, mtu: 1500 };
+            device.interfaces.push(currentInterface);
+        } else if (trimmedLine.startsWith('ip address') && currentInterface) {
+            const parts = trimmedLine.split(' ');
+            if (parts.length >= 4) {
+                currentInterface.ip_address = parts[2];
+                currentInterface.subnet_mask = parts[3];
+            }
+        } else if (trimmedLine.startsWith('mtu') && currentInterface) {
+            currentInterface.mtu = parseInt(trimmedLine.split(' ')[1], 10);
+        } else if (trimmedLine.startsWith('network') && device.ospf) {
+            const parts = trimmedLine.split(' ');
+            if (parts.length >= 5) device.ospf.networks.push({ address: parts[1], wildcard: parts[2], area: parts[4] });
+        }
+    }
+    device.interfaces = device.interfaces.filter(intf => intf.ip_address && intf.subnet_mask);
+    return device;
+}
+
+function buildTopology(devices) {
+    const topology = { nodes: devices.map(d => ({ id: d.hostname, label: d.hostname, group: 'router' })).filter(d => d.id), edges: [] };
+    const connections = new Set();
+    for (let i = 0; i < devices.length; i++) {
+        for (let j = i + 1; j < devices.length; j++) {
+            const deviceA = devices[i]; const deviceB = devices[j];
+            if (!deviceA || !deviceB || !deviceA.hostname || !deviceB.hostname) continue;
+            for (const intfA of deviceA.interfaces) {
+                for (const intfB of deviceB.interfaces) {
+                    const netA = getNetworkAddress(intfA.ip_address, intfA.subnet_mask);
+                    const netB = getNetworkAddress(intfB.ip_address, intfB.subnet_mask);
+                    if (netA && netA === netB) {
+                        const connId1 = `${deviceA.hostname}-${deviceB.hostname}`;
+                        const connId2 = `${deviceB.hostname}-${deviceA.hostname}`;
+                        if (!connections.has(connId1) && !connections.has(connId2)) {
+                            topology.edges.push({ from: deviceA.hostname, to: deviceB.hostname, label: `${netA}/${getCidrFromMask(intfA.subnet_mask)}`, intfA: intfA.name, intfB: intfB.name });
+                            connections.add(connId1);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return topology;
+}
+
+function validateNetwork(devices, topology) {
+    let errors = [], warnings = [];
+    const ipMap = new Map();
+    devices.forEach(device => {
+        if(!device) return;
+        device.interfaces.forEach(intf => {
+            if (intf.ip_address) {
+                if (ipMap.has(intf.ip_address)) ipMap.get(intf.ip_address).push(`${device.hostname}(${intf.name})`);
+                else ipMap.set(intf.ip_address, [`${device.hostname}(${intf.name})`]);
+            }
+        })
+    });
+    ipMap.forEach((locs, ip) => {
+        if (locs.length > 1) errors.push({ type: 'Duplicate IP', message: `IP Address ${ip} is used on multiple interfaces: ${locs.join(', ')}.` });
+    });
+    topology.edges.forEach(edge => {
+        const devA = devices.find(d => d.hostname === edge.from), devB = devices.find(d => d.hostname === edge.to);
+        if(!devA || !devB) return;
+        const intfA = devA.interfaces.find(i => i.name === edge.intfA), intfB = devB.interfaces.find(i => i.name === edge.intfB);
+        if (intfA && intfB && intfA.mtu !== intfB.mtu) errors.push({ type: 'MTU Mismatch', message: `MTU mismatch on link ${edge.from}(${intfA.name})[${intfA.mtu}] to ${edge.to}(${intfB.name})[${intfB.mtu}].` });
+    });
+    if (devices.length > 1 && topology.edges.length === 0 && devices.some(d => d && d.ospf.networks.length > 0)) {
+        warnings.push({ type: 'Potential Missing Config', message: 'OSPF is configured, but no links were detected. Check if all router configuration files are loaded.' });
+    }
+    return { errors, warnings };
+}
+
+function findPath(startNode, endNode, topology) {
+    const adjList = {};
+    topology.nodes.forEach(node => adjList[node.id] = []);
+    topology.edges.forEach(edge => { adjList[edge.from].push(edge.to); adjList[edge.to].push(edge.from); });
+    const queue = [[startNode]];
+    const visited = new Set([startNode]);
+    while (queue.length > 0) {
+        const path = queue.shift();
+        const node = path[path.length - 1];
+        if (node === endNode) return path;
+        for (const neighbor of adjList[node]) {
+            if (!visited.has(neighbor)) {
+                visited.add(neighbor);
+                const newPath = [...path, neighbor];
+                queue.push(newPath);
+            }
+        }
+    }
+    return null;
+}
+
+// --- UI FUNCTIONS ---
+function displayTopology(topology) {
+    const container = document.getElementById('topology-content');
+    container.innerHTML = `<h3 class="text-lg font-semibold mb-2 text-white">Network Graph</h3>
+                           <p class="text-sm text-gray-400 mb-4">This is a visual map of your network. You can drag the nodes around.</p>
+                           <div id="mynetwork"></div>`;
+    const networkContainer = document.getElementById('mynetwork');
+    const data = { nodes: new vis.DataSet(topology.nodes), edges: new vis.DataSet(topology.edges) };
+    const routerSVG = `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2" ry="2"></rect><line x1="6" y1="12" x2="18" y2="12"></line></svg>`;
+    const options = {
+        layout: { hierarchical: false },
+        edges: { color: "#6b7280", font: { size: 10, align: 'top', color: '#d1d5db' }, arrows: { to: { enabled: false } } },
+        nodes: { 
+            shape: 'image', 
+            image: 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(routerSVG),
+            size: 30,
+            font: { color: '#e5e7eb', size: 14 }
+        },
+        physics: { enabled: true, solver: 'barnesHut', barnesHut: { gravitationalConstant: -4000 } }
+    };
+    new vis.Network(networkContainer, data, options);
+}
+
+function displayValidationReport({ errors, warnings }) {
+    const container = document.getElementById('validation-content');
+    container.innerHTML = '';
+    if (errors.length === 0 && warnings.length === 0) {
+        container.innerHTML = `<div class="p-4 rounded-md success-badge"><h4 class="font-semibold">No Issues Found!</h4><p>Your network configuration looks perfect.</p></div>`;
+        return;
+    }
+    if (errors.length > 0) container.innerHTML += `<div class="p-4 rounded-md error-badge"><h4 class="font-semibold">Errors Found (${errors.length})</h4><ul class="list-disc list-inside mt-2">${errors.map(e => `<li class="text-sm">${e.message}</li>`).join('')}</ul></div>`;
+    if (warnings.length > 0) container.innerHTML += `<div class="p-4 rounded-md warning-badge"><h4 class="font-semibold">Warnings (${warnings.length})</h4><ul class="list-disc list-inside mt-2">${warnings.map(w => `<li class="text-sm">${w.message}</li>`).join('')}</ul></div>`;
+}
+
+function displayDeviceDetails(devices) {
+    const container = document.getElementById('devices-content');
+    container.innerHTML = '';
+    devices.forEach(device => {
+        if (!device) return;
+        const interfacesHtml = device.interfaces.map(intf => `<li class="flex justify-between items-center text-sm p-2 rounded-md hover:bg-gray-700/50"><span><strong>${intf.name}:</strong> ${intf.ip_address}/${intf.subnet_mask}</span><span class="info-badge px-2 py-1 rounded-full text-xs">MTU: ${intf.mtu}</span></li>`).join('');
+        container.innerHTML += `<div class="p-4 border border-gray-700 rounded-lg"><h4 class="font-semibold text-lg text-emerald-400">${device.hostname}</h4><p class="text-sm text-gray-400 mb-2">Interfaces:</p><ul class="space-y-1">${interfacesHtml}</ul></div>`;
+    });
+}
+
+function setupSimulationTab(devices, topology) {
+    const sourceSelect = document.getElementById('source-node'), destSelect = document.getElementById('dest-node');
+    sourceSelect.innerHTML = '', destSelect.innerHTML = '';
+    devices.forEach(d => {
+        if (!d || !d.hostname) return;
+        sourceSelect.innerHTML += `<option value="${d.hostname}">${d.hostname}</option>`;
+        destSelect.innerHTML += `<option value="${d.hostname}">${d.hostname}</option>`;
+    });
+    document.getElementById('find-path-btn').onclick = () => {
+        const source = sourceSelect.value, dest = destSelect.value, resultsContainer = document.getElementById('path-results');
+        if (!source || !dest) {
+             resultsContainer.innerHTML = `<div class="p-4 rounded-md warning-badge"><p>Please select source and destination nodes.</p></div>`;
+            return;
+        }
+        if (source === dest) {
+            resultsContainer.innerHTML = `<div class="p-4 rounded-md warning-badge"><p>Source and Destination cannot be the same.</p></div>`;
+            return;
+        }
+        const initialPath = findPath(source, dest, topology);
+        let resultHTML = '';
+        if (initialPath) {
+            resultHTML += `<div class="p-4 rounded-md success-badge"><h4 class="font-semibold">Path Found!</h4><p class="mt-1">Path: <strong>${initialPath.join(' -> ')}</strong></p></div>`;
+            resultHTML += `<h4 class="text-md font-semibold mt-4 text-white">What if a link fails?</h4>`;
+            for (let i = 0; i < initialPath.length - 1; i++) {
+                const failedFrom = initialPath[i], failedTo = initialPath[i+1];
+                const tempTopology = JSON.parse(JSON.stringify(topology));
+                tempTopology.edges = tempTopology.edges.filter(edge => !((edge.from === failedFrom && edge.to === failedTo) || (edge.from === failedTo && edge.to === failedFrom)));
+                const alternativePath = findPath(source, dest, tempTopology);
+                if (alternativePath) resultHTML += `<div class="p-3 rounded-md info-badge"><p>If link <strong>${failedFrom} - ${failedTo}</strong> fails, new path is: <strong>${alternativePath.join(' -> ')}</strong></p></div>`;
+                else resultHTML += `<div class="p-3 rounded-md error-badge"><p>If link <strong>${failedFrom} - ${failedTo}</strong> fails, <strong>NO alternative path found</strong>.</p></div>`;
+            }
+        } else resultHTML += `<div class="p-4 rounded-md error-badge"><h4 class="font-semibold">No Path Found</h4><p>Could not find a path from ${source} to ${dest}.</p></div>`;
+        resultsContainer.innerHTML = resultHTML;
+    };
+}
+
+function showModal(message) {
+    document.getElementById('modal-message').textContent = message;
+    document.getElementById('notification-modal').classList.add('visible');
+}
+
+// --- EVENT LISTENERS ---
+document.addEventListener('DOMContentLoaded', () => {
+    const analyzeBtn = document.getElementById('analyze-btn');
+    const fileInput = document.getElementById('file-input');
+    const loadErrorSampleBtn = document.getElementById('load-error-sample-btn');
+    const loadCleanSampleBtn = document.getElementById('load-clean-sample-btn');
+    const tabs = document.querySelectorAll('.tab-button'), tabPanes = document.querySelectorAll('.tab-pane');
+    const initialMessage = document.getElementById('initial-message'), loadingSpinner = document.getElementById('loading-spinner');
+    const modal = document.getElementById('notification-modal'), modalCloseBtn = document.getElementById('modal-close-btn');
+
+    modalCloseBtn.addEventListener('click', () => modal.classList.remove('visible'));
+    modal.addEventListener('click', (e) => { if (e.target === modal) modal.classList.remove('visible'); });
+
+    function loadSample(sampleData) {
+        configFiles = {};
+        const container = document.getElementById('sample-files-container');
+        container.innerHTML = '';
+        Object.keys(sampleData).forEach(filename => {
+            configFiles[filename] = sampleData[filename];
+            const fileElement = document.createElement('div');
+            fileElement.className = 'text-sm text-emerald-300 bg-emerald-900/50 p-2 rounded-md';
+            fileElement.textContent = `Loaded: ${filename}`;
+            container.appendChild(fileElement);
+        });
+    }
+
+    loadErrorSampleBtn.addEventListener('click', () => loadSample(sampleConfigsWithErrors));
+    loadCleanSampleBtn.addEventListener('click', () => loadSample(sampleConfigsClean));
+
+    fileInput.addEventListener('change', (event) => {
+        configFiles = {};
+        const container = document.getElementById('sample-files-container');
+        container.innerHTML = '';
+        const files = Array.from(event.target.files);
+        if (files.length === 0) return;
+        files.forEach(file => {
+            const reader = new FileReader();
+            reader.onload = (e) => { configFiles[file.name] = e.target.result; };
+            reader.readAsText(file);
+             const fileElement = document.createElement('div');
+            fileElement.className = 'text-sm text-emerald-300 bg-emerald-900/50 p-2 rounded-md';
+            fileElement.textContent = `Selected: ${file.name}`;
+            container.appendChild(fileElement);
+        });
+    });
+
+    analyzeBtn.addEventListener('click', () => {
+        if (Object.keys(configFiles).length === 0) {
+            showModal('Hey, please load or upload configuration files first!');
+            return;
+        }
+        initialMessage.classList.add('hidden');
+        tabPanes.forEach(pane => pane.classList.add('hidden'));
+        loadingSpinner.classList.remove('hidden');
+        
+        setTimeout(() => {
+            try {
+                const devices = Object.values(configFiles).map(parseConfig).filter(d => d && d.hostname);
+                const topology = buildTopology(devices);
+                const validationResults = validateNetwork(devices, topology);
+
+                displayTopology(topology);
+                displayValidationReport(validationResults);
+                displayDeviceDetails(devices);
+                setupSimulationTab(devices, topology);
+                
+                loadingSpinner.classList.add('hidden');
+                document.querySelector('.tab-button.active').click();
+
+            } catch (error) {
+                loadingSpinner.classList.add('hidden');
+                showModal('An error occurred during analysis. Please check the console for details.');
+                console.error("Analysis Error:", error);
+            }
+        }, 500); // Added a small delay for a better loading feel
+    });
+
+    tabs.forEach(tab => {
+        tab.addEventListener('click', () => {
+            if (loadingSpinner.classList.contains('hidden') && initialMessage.classList.contains('hidden')) {
+                tabs.forEach(t => t.classList.remove('active'));
+                tab.classList.add('active');
+                tabPanes.forEach(pane => pane.classList.add('hidden'));
+                const activePane = document.getElementById(`${tab.dataset.tab}-content`);
+                if (activePane) activePane.classList.remove('hidden');
+            }
+        });
+    });
+});
+</script>
+</body>
+</html>
